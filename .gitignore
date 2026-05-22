@@ -1,0 +1,54 @@
+.DS_Store
+
+# Binaries and build output
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+/bin/
+/dist/
+coverage.out
+coverage.html
+*.coverprofile
+
+# Go
+/vendor/
+
+# Dependencies and JS/Vue toolchain
+/node_modules/
+
+# Dashboard UI (frontend)
+/apps/dashboard-ui/node_modules
+apps/dashboard/web/dist/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.npm
+.eslintcache
+.stylelintcache
+*.local
+
+# Vue / Vite / Nuxt
+/output/
+/.nuxt/
+/.output/
+
+# Docker
+**/docker/**/*.log
+
+# Env and secrets (local overrides)
+.env
+.env.*
+!.env.example
+
+# IDE and editors
+.idea/
+*.iml
+.vscode/
+*.swp
+*.swo
+*~

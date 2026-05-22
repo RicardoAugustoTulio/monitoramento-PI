@@ -1,0 +1,42 @@
+# -*- mode: ruby -*-
+# Servidor central (VM1 CHARTER): Docker + Compose dentro da VM sobre /vagrant.
+# VMs cliente (VM2+) — exemplo comentado.
+
+Vagrant.configure("2") do |config|
+	config.vm.box = "ubuntu/jammy64"
+
+	config.vm.define "central", primary: true do |central|
+		central.vm.hostname = "monitoring-central"
+
+		central.vm.network "private_network", ip: "192.168.56.10"
+
+		[[8080, 8080], [50051, 50051], [15672, 15672], [5672, 5672]].each do |guest, host|
+			central.vm.network "forwarded_port", guest: guest, host: host, host_ip: "127.0.0.1"
+		end
+
+		central.vm.provider "virtualbox" do |vb|
+			vb.memory = 4096
+			vb.cpus = 2
+		end
+
+		# Caminho relativamente ao Vagrantfile: raiz do monorepo = ../..
+		central.vm.synced_folder "../..", "/vagrant", SharedFoldersEnableSymlinkCreate: true
+
+		central.vm.provision "shell", path: "../provisioning/install-docker.sh"
+		central.vm.provision "shell", path: "../provisioning/bootstrap.sh"
+	end
+
+	# Exemplo cliente (descomenta se precisares de segunda VM apenas com agent):
+	#
+	# config.vm.define "client1" do |c|
+	#   c.vm.hostname = "monitoring-client-01"
+	#   c.vm.network "private_network", ip: "192.168.56.11"
+	#   c.vm.synced_folder ".", "/vagrant", SharedFoldersEnableSymlinkCreate: true
+	#   c.vm.provision "shell", path: "../provisioning/install-docker.sh"
+	#   c.vm.provision "shell", inline: <<-SHELL
+	#     set -euo pipefail
+	#     cd /vagrant
+	#     # Define INGEST_GRPC_ADDR=192.168.56.10:50051 e sobe apenas o agente (Compose override ou docker run).
+	#   SHELL
+	# end
+end

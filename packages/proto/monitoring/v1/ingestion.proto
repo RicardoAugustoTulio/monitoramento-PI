@@ -1,0 +1,25 @@
+syntax = "proto3";
+
+package monitoring.v1;
+
+import "monitoring/v1/events.proto";
+
+message Event {
+  // Optional client-generated correlation for logs / ACK echo.
+  optional string correlation_id = 10;
+  oneof payload {
+    AgentMetricsCollected agent_metrics_collected = 1;
+    SuspiciousProcessDetected suspicious_process_detected = 2;
+    ForbiddenDomainDetected forbidden_domain_detected = 3;
+  }
+}
+
+message Ack {
+  bool accepted = 1;
+  optional string correlation_id = 2;
+  optional string error_message = 3;
+}
+
+service IngestionService {
+  rpc Ingest(stream Event) returns (Ack);
+}

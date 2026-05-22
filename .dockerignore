@@ -1,0 +1,26 @@
+# VCS / editor (shrinks daemon context massively)
+.git
+.gitattributes
+
+.cursor/
+
+# Specs / docs — não entram nos builds das imagens Go
+.specs/
+
+docs/
+
+# JS (futuro M2): nunca faz parte dos Dockerfiles Go atuais
+**/node_modules/
+
+# Artefatos locais / caches grandes
+**/dist/
+**/bin/
+*.test
+coverage.out
+
+# VM / tooling local opcional (ex.: toolchain cache no host)
+.tools/
+tmp/
+
+**/.vagrant/
+*.log

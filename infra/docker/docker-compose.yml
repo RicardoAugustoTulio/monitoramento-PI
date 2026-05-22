@@ -1,0 +1,178 @@
+# Compose spec: format ≥ 3.8 (`version` key omitted — supported by Compose v2+).
+
+# ---------------------------------------------------------------------------
+# Profile ai: Ollama para enriquecimento LLM (M3). Ativa com:
+#   docker compose --profile ai up -d ...
+# Depois: `docker compose exec ollama ollama pull llama3.2` (ou modelo em OLLAMA_MODEL).
+# ---------------------------------------------------------------------------
+
+services:
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_DEFAULT_USER:?set in .env}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_DEFAULT_PASS:?set in .env}
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    networks:
+      - monitoring-net
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "ping"]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 45s
+
+  mongodb:
+    image: mongo:7
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:?set in .env}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:?set in .env}
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongodb_data:/data/db
+    networks:
+      - monitoring-net
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "mongosh --quiet -u \"$$MONGO_INITDB_ROOT_USERNAME\" -p \"$$MONGO_INITDB_ROOT_PASSWORD\" --authenticationDatabase admin --eval \"db.adminCommand({ ping: 1 })\" >/dev/null"
+        ]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+
+  ingestion:
+    build:
+      context: ../..
+      dockerfile: apps/ingestion/Dockerfile
+    restart: unless-stopped
+    environment:
+      AMQP_URI: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672/
+      AGENT_INGEST_TOKEN: ${AGENT_INGEST_TOKEN:-TESTESENHA123}
+      INGEST_BIND: 0.0.0.0:50051
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 50051 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    ports:
+      - "50051:50051"
+    networks:
+      - monitoring-net
+
+  worker:
+    build:
+      context: ../..
+      dockerfile: apps/worker/Dockerfile
+    restart: unless-stopped
+    environment:
+      AMQP_URI: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672/
+      MONGO_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongodb:27017/?authSource=admin
+      MONGO_DB: monitoring
+      WORKER_QUEUE: worker.metrics.v1
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+    networks:
+      - monitoring-net
+
+  analysis:
+    build:
+      context: ../..
+      dockerfile: apps/analysis/Dockerfile
+    restart: unless-stopped
+    environment:
+      AMQP_URI: amqp://${RABBITMQ_DEFAULT_USER}:${RABBITMQ_DEFAULT_PASS}@rabbitmq:5672/
+      MONGO_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongodb:27017/?authSource=admin
+      MONGO_DB: monitoring
+      ANALYSIS_QUEUE: worker.analysis.v1
+      MONGO_ANALYSIS_COLL: metric_insights
+      ANALYSIS_CPU_WARN: "${ANALYSIS_CPU_WARN:-85}"
+      ANALYSIS_MEMORY_WARN: "${ANALYSIS_MEMORY_WARN:-90}"
+      ANALYSIS_NETWORK_WARN_MBPS: "${ANALYSIS_NETWORK_WARN_MBPS:-500}"
+      LLM_ENABLED: "${LLM_ENABLED:-false}"
+      OLLAMA_BASE_URL: "${OLLAMA_BASE_URL:-}"
+      OLLAMA_MODEL: "${OLLAMA_MODEL:-llama3.2:latest}"
+      OLLAMA_HTTP_TIMEOUT_SEC: "${OLLAMA_HTTP_TIMEOUT_SEC:-25}"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      mongodb:
+        condition: service_healthy
+    networks:
+      - monitoring-net
+
+  ollama:
+    profiles:
+      - ai
+    image: ollama/ollama:latest
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - monitoring-net
+
+  agent:
+    build:
+      context: ../..
+      dockerfile: apps/agent/Dockerfile
+    restart: unless-stopped
+    environment:
+      INGEST_GRPC_ADDR: ingestion:50051
+      AGENT_INGEST_TOKEN: ${AGENT_INGEST_TOKEN:-TESTESENHA123}
+      AGENT_ID: agent-docker-01
+      METRICS_INTERVAL: 5s
+    depends_on:
+      ingestion:
+        condition: service_healthy
+    networks:
+      - monitoring-net
+
+  dashboard:
+    build:
+      context: ../..
+      dockerfile: apps/dashboard/Dockerfile
+    restart: unless-stopped
+    environment:
+      DASHBOARD_BIND: 0.0.0.0:8080
+      MONGO_URI: mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongodb:27017/?authSource=admin
+      MONGO_DB: monitoring
+      MONGO_METRICS_COLL: metrics
+      MONGO_ANALYSIS_COLL: metric_insights
+    ports:
+      - "8080:8080"
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      worker:
+        condition: service_started
+      analysis:
+        condition: service_started
+    networks:
+      - monitoring-net
+
+volumes:
+  rabbitmq_data:
+  mongodb_data:
+  ollama_data:
+
+networks:
+  monitoring-net:
+    driver: bridge

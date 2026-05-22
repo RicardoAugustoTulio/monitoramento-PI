@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package monitoring.v1;
+
+import "google/protobuf/timestamp.proto";
+
+message AgentMetricsCollected {
+  string agent_id = 1;
+  google.protobuf.Timestamp timestamp = 2;
+  double cpu_usage = 3;
+  double memory_usage = 4;
+  double network_usage = 5;
+}
+
+message SuspiciousProcessDetected {
+  string process_name = 1;
+  int32 process_id = 2;
+  string hostname = 3;
+  google.protobuf.Timestamp timestamp = 4;
+}
+
+message ForbiddenDomainDetected {
+  string domain = 1;
+  string hostname = 2;
+  google.protobuf.Timestamp timestamp = 3;
+}

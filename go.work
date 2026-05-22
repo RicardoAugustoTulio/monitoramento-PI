@@ -1,0 +1,11 @@
+go 1.23
+
+use (
+	./apps/agent
+	./apps/analysis
+	./apps/dashboard
+	./apps/ingestion
+	./apps/worker
+	./packages/proto
+	./packages/shared
+)
